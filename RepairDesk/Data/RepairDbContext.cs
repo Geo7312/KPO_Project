@@ -16,6 +16,8 @@ public sealed class RepairDbContext : DbContext
     public DbSet<ServiceRate> Rates => Set<ServiceRate>();
     public DbSet<OrderTransition> Transitions => Set<OrderTransition>();
     public DbSet<PlannedWork> PlannedWorks => Set<PlannedWork>();
+    public DbSet<CompanyDetails> CompanyProfiles => Set<CompanyDetails>();
+    public DbSet<StoredOrderDocument> OrderDocuments => Set<StoredOrderDocument>();
 
     public void Initialize()
     {
@@ -33,6 +35,11 @@ public sealed class RepairDbContext : DbContext
             CREATE TABLE IF NOT EXISTS PlannedWorks (Id INTEGER PRIMARY KEY, RepairOrderId INTEGER NOT NULL REFERENCES Orders(Id) ON DELETE CASCADE,
                 Description TEXT NOT NULL, Price TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS IX_PlannedWorks_RepairOrderId ON PlannedWorks(RepairOrderId);
+            CREATE TABLE IF NOT EXISTS CompanyProfiles (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Address TEXT NOT NULL,
+                TaxId TEXT NOT NULL, Registration TEXT NOT NULL, Phone TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS OrderDocuments (Id INTEGER PRIMARY KEY, RepairOrderId INTEGER NOT NULL REFERENCES Orders(Id) ON DELETE CASCADE,
+                Kind INTEGER NOT NULL, Content TEXT NOT NULL, IsDraft INTEGER NOT NULL DEFAULT 0);
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_OrderDocuments_RepairOrderId_Kind ON OrderDocuments(RepairOrderId, Kind);
             """);
         AddColumn("Orders", "Accessories", "TEXT NOT NULL DEFAULT ''");
         AddColumn("Orders", "Estimate", "TEXT NOT NULL DEFAULT '0.0'");
@@ -42,6 +49,7 @@ public sealed class RepairDbContext : DbContext
         AddColumn("Orders", "TechnicianId", "INTEGER NULL REFERENCES Employees(Id)");
         AddColumn("Works", "PerformedAt", "TEXT NULL");
         AddColumn("Works", "PerformedBy", "TEXT NOT NULL DEFAULT ''");
+        AddColumn("OrderDocuments", "IsDraft", "INTEGER NOT NULL DEFAULT 0");
         Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Orders_TechnicianId ON Orders(TechnicianId)");
         tx.Commit();
 
@@ -83,6 +91,8 @@ public sealed class RepairDbContext : DbContext
         model.Entity<SparePart>().HasIndex(x => x.Article).IsUnique();
         model.Entity<Employee>().HasIndex(x => x.Login).IsUnique();
         model.Entity<PlannedWork>().HasOne<RepairOrder>().WithMany().HasForeignKey(x => x.RepairOrderId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<StoredOrderDocument>().HasOne<RepairOrder>().WithMany().HasForeignKey(x => x.RepairOrderId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<StoredOrderDocument>().HasIndex(x => new { x.RepairOrderId, x.Kind }).IsUnique();
         model.Entity<PartUsage>().HasOne(x => x.SparePart).WithMany().OnDelete(DeleteBehavior.Restrict);
     }
 }

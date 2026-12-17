@@ -1,8 +1,8 @@
-using System.IO;
+using System.Windows;
 using System.Windows.Input;
-using Microsoft.Win32;
 using RepairDesk.Domain;
 using RepairDesk.Services;
+using RepairDesk.Views;
 
 namespace RepairDesk.ViewModels;
 
@@ -15,11 +15,15 @@ public sealed record DeviceOption(int Id, string CustomerName, string Phone, str
 public sealed partial class MainViewModel
 {
     private CatalogService _catalog = null!;
+    private DocumentService _documents = null!;
     private readonly StaffService _staff = new();
     public bool IsPrototype => _access.EmployeeId is null;
     public string EmployeeName => _access.EmployeeName;
     public bool CanAdminister => _access.CurrentRole == UserRole.Administrator;
     public bool IsTechnician => _access.CurrentRole == UserRole.Technician;
+    public bool CanOpenDocuments => SelectedOrder is not null && !IsTechnician;
+    public CompanyDetails Company { get; private set; } = new();
+    public ICommand SaveCompanyCommand { get; private set; } = null!;
     public string OrderSearch { get; set; } = "";
     public string PartSearch { get; set; } = "";
     public string CustomerSearch { get; set; } = "";
@@ -92,9 +96,6 @@ public sealed partial class MainViewModel
     public ICommand EditWorkCommand { get; private set; } = null!;
     public ICommand EditPartCommand { get; private set; } = null!;
     public ICommand CancelUsageCommand { get; private set; } = null!;
-    public ICommand PrintIssueCommand { get; private set; } = null!;
-    public ICommand SaveReceiptCommand { get; private set; } = null!;
-    public ICommand SaveIssueCommand { get; private set; } = null!;
 
     private Customer? _selectedCustomer;
     public Customer? SelectedCustomer
@@ -142,6 +143,9 @@ public sealed partial class MainViewModel
     private void InitializeRelease()
     {
         _catalog = new CatalogService(_access);
+        _documents = new DocumentService(_access);
+        if (CanAdminister) Company = _documents.GetCompany();
+        SaveCompanyCommand = Bind(() => _documents.SaveCompany(Company.Name, Company.Address, Company.TaxId, Company.Registration, Company.Phone));
         StatusFilter = StatusOptions[0];
         SearchCustomersCommand = Bind(RefreshCustomers);
         AddCustomerCommand = Bind(() => StoreCustomer(null));
@@ -162,9 +166,6 @@ public sealed partial class MainViewModel
             Refresh();
         });
         CancelUsageCommand = Bind(() => ChangeOrder(id => _inventory.CancelUsage(id, Need(SelectedUsage).Id)));
-        PrintIssueCommand = Bind(() => Act(true, false));
-        SaveReceiptCommand = Bind(() => Act(false, true));
-        SaveIssueCommand = Bind(() => Act(true, true));
         RefreshCustomers();
         RefreshRates();
         RefreshTechnicians();
@@ -197,13 +198,9 @@ public sealed partial class MainViewModel
         ExistingDevice = DevicesForOrder.FirstOrDefault(d => d.Id == existingDeviceId);
     }
 
-    private void Act(bool issue, bool save)
+    public void OpenDocuments(Window owner) => Run(() =>
     {
         _access.Require(UserRole.Receptionist, UserRole.Administrator);
-        var order = Need(SelectedOrder);
-        var lines = DocumentService.Describe(order, issue);
-        if (!save) { _documents.Print(order, issue); return; }
-        var dialog = new SaveFileDialog { Filter = "Текстовый документ (*.txt)|*.txt", FileName = $"{order.Number}-{(issue ? "выдача" : "приём")}.txt" };
-        if (dialog.ShowDialog() == true) File.WriteAllLines(dialog.FileName, lines, new System.Text.UTF8Encoding(true));
-    }
+        new OrderDocumentsWindow(Need(SelectedOrder), _documents) { Owner = owner }.ShowDialog();
+    });
 }

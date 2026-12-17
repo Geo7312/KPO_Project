@@ -194,6 +194,31 @@ public sealed class ReleaseAcceptanceTests
     }
 
     [Test]
+    public void OrderPartSelectionUsesTheFullCatalogAndUpdatesTheOrder()
+    {
+        var order = NewOrder();
+        _orders.SaveDiagnosis(order.Id, "Диск", "Заменить");
+        _orders.Approve(order.Id);
+        _inventory.AddPart("Диск SSD", "SSD1", 3, 200);
+        _inventory.AddPart("Адаптер", "ADAPTER", 4, 500);
+        var model = new MainViewModel { PartSearch = "ADAPTER" };
+        model.CurrentRole = model.Roles.Single(x => x.Role == UserRole.Technician);
+        model.SelectedOrder = model.OrderItems.Single();
+        model.SelectedPart = model.PartItems.Single();
+        model.UsePartCommand.Execute(null);
+        Assert.That(model.SelectedOrder.Parts, Is.Empty);
+
+        model.SelectedOrderPart = model.OrderPartItems.Single(x => x.Article == "SSD1");
+        model.QuantityInput = "2";
+        model.UsePartCommand.Execute(null);
+
+        Assert.That(model.SelectedOrder.Parts.Single().PartName, Is.EqualTo("Диск SSD"));
+        Assert.That(model.SelectedOrder.Total, Is.EqualTo(400m));
+        Assert.That(model.SelectedOrderPart?.Stock, Is.EqualTo(1));
+        Assert.That(model.PartItems.Single().Stock, Is.EqualTo(4));
+    }
+
+    [Test]
     [Property("Jira", "KAN-17 KAN-19 KAN-21 KAN-26 KAN-28")]
     public void DocumentsRatesAndSummaryUseSavedAmounts()
     {
@@ -202,12 +227,15 @@ public sealed class ReleaseAcceptanceTests
         var order = _orders.Create("Анна", "123", "Ноутбук", "X", "ABC", "Не работает", rateId: rate.Id);
         _catalog.SaveRate(rate.Id, "Диагностика", 750);
         Assert.That(Find(order.Id).Estimate, Is.EqualTo(500));
-        Assert.That(DocumentService.Describe(Find(order.Id), false), Has.Some.Contains("Анна"));
-        Assert.Throws<InvalidOperationException>(() => DocumentService.Describe(Find(order.Id), true));
+        var documents = new DocumentService(_access);
+        documents.SaveCompany("Учебный сервис", "Учебный адрес", "1234567890", "", "");
+        Assert.That(documents.Preview(order.Id, OrderDocumentKind.Intake, new()).Customer, Is.EqualTo("Анна"));
+        Assert.Throws<InvalidOperationException>(() => documents.Preview(order.Id, OrderDocumentKind.Completion, new()));
         Complete(order);
         var saved = Find(order.Id);
-        Assert.That(DocumentService.Describe(saved, true), Has.Some.Contains("Выдано"));
-        Assert.That(DocumentService.Describe(saved, true), Has.Some.Contains("Итого"));
+        var final = documents.Preview(saved.Id, OrderDocumentKind.Completion, new());
+        Assert.That(final.Sections.SelectMany(x => x.Lines), Has.Some.Contains("Дата выдачи"));
+        Assert.That(final.Sections.SelectMany(x => x.Lines), Has.Some.Contains("Итого"));
         var service = new SummaryService();
         Assert.That(service.GetSummary(DateTime.Today, DateTime.Today), Is.EqualTo(new SummaryResult(1, 0, 0, 0, 1, 500)));
         Assert.That(service.GetSummary(DateTime.Today.AddDays(1)), Is.EqualTo(new SummaryResult(0, 0, 0, 0, 0, 0)));
@@ -297,6 +325,83 @@ public sealed class ReleaseAcceptanceTests
             vm.SummaryThrough = DateTime.Today;
             vm.RefreshCommand.Execute(null);
         });
+
+        Environment.SetEnvironmentVariable("REPAIRDESK_DB_PATH", Path.Combine(_directory, "prototype-screens.db"));
+        var prototype = new MainWindow();
+        var model = (MainViewModel)prototype.DataContext;
+        model.CustomerInput = "Елена Соколова";
+        model.PhoneInput = "0000000000";
+        model.DeviceTypeInput = "Ноутбук";
+        model.DeviceModelInput = "Учебная модель";
+        model.SerialInput = "DEMO-06";
+        model.AccessoriesInput = "Адаптер питания";
+        model.ProblemInput = "Не загружается";
+        Shot("Новый заказ", "lab6-01-intake.png", UserRole.Receptionist);
+        model.CreateOrderCommand.Execute(null);
+        var demoId = model.SelectedOrder!.Id;
+        Assert.That(model.SelectedOrder.Status, Is.EqualTo(OrderStatus.Accepted));
+        Shot("Заказы", "lab6-02-accepted.png", UserRole.Receptionist, demoId);
+
+        model.CurrentRole = model.Roles.Single(x => x.Role == UserRole.Technician);
+        model.StartDiagnosisCommand.Execute(null);
+        model.DiagnosisInput = "Накопитель не определяется";
+        model.WorkPlanInput = "Заменить SSD и проверить загрузку системы";
+        Shot("Заказы", "lab6-03-diagnosis.png", UserRole.Technician, demoId, 240);
+        model.SaveDiagnosisCommand.Execute(null);
+        Assert.That(model.SelectedOrder?.Status, Is.EqualTo(OrderStatus.AwaitingApproval));
+        Shot("Заказы", "lab6-04-decision.png", UserRole.Receptionist, demoId, 245);
+        model.CurrentRole = model.Roles.Single(x => x.Role == UserRole.Receptionist);
+        model.ApproveCommand.Execute(null);
+
+        _inventory.AddPart("SSD 512 ГБ", "SSD-DEMO", 3, 900);
+        model.CurrentRole = model.Roles.Single(x => x.Role == UserRole.Technician);
+        model.WorkDescriptionInput = "Замена SSD и проверка";
+        model.WorkPriceInput = "600";
+        model.AddWorkCommand.Execute(null);
+        model.SelectedOrderPart = model.OrderPartItems.Single();
+        model.UsePartCommand.Execute(null);
+        Assert.That(model.SelectedOrder?.Total, Is.EqualTo(1500m));
+        Assert.That(model.PartItems.Single().Stock, Is.EqualTo(2));
+        Shot("Заказы", "lab6-05-work.png", UserRole.Technician, demoId, 630);
+        Shot("Запчасти", "lab6-06-stock.png", UserRole.Administrator);
+
+        model.ReadyCommand.Execute(null);
+        model.CurrentRole = model.Roles.Single(x => x.Role == UserRole.Receptionist);
+        model.IssueCommand.Execute(null);
+        Assert.That(model.SelectedOrder?.Status, Is.EqualTo(OrderStatus.Issued));
+        Shot("Заказы", "lab6-07-issued.png", UserRole.Receptionist, demoId);
+
+        var refused = _orders.Create("Илья Кузнецов", "0000000000", "ПК", "Учебная модель", "DEMO-07", "Нет изображения");
+        _orders.SaveDiagnosis(refused.Id, "Неисправен видеоадаптер", "Замена видеоадаптера");
+        _orders.Decline(refused.Id);
+        Assert.That(Find(refused.Id).Status, Is.EqualTo(OrderStatus.Declined));
+        Shot("Заказы", "lab6-08-declined.png", UserRole.Receptionist, refused.Id);
+        Shot("Сводка", "lab6-09-summary.png", UserRole.Administrator);
+
+        void Shot(string tab, string file, UserRole role, int? id = null, double offset = 0)
+        {
+            Capture(new MainWindow(), tab, file, vm =>
+            {
+                vm.CurrentRole = vm.Roles.Single(x => x.Role == role);
+                if (id is int key) vm.SelectedOrder = vm.OrderItems.Single(x => x.Id == key);
+                if (file == "lab6-05-work.png") vm.SelectedOrderPart = vm.OrderPartItems.Single();
+                if (file == "lab6-01-intake.png")
+                {
+                    vm.CustomerInput = model.CustomerInput;
+                    vm.PhoneInput = model.PhoneInput;
+                    vm.DeviceTypeInput = model.DeviceTypeInput;
+                    vm.DeviceModelInput = model.DeviceModelInput;
+                    vm.SerialInput = model.SerialInput;
+                    vm.AccessoriesInput = model.AccessoriesInput;
+                    vm.ProblemInput = model.ProblemInput;
+                }
+                if (file == "lab6-03-diagnosis.png")
+                {
+                    vm.DiagnosisInput = model.DiagnosisInput;
+                    vm.WorkPlanInput = model.WorkPlanInput;
+                }
+            }, offset);
+        }
 
         void Capture(MainWindow window, string name, string file, Action<MainViewModel> arrange, double scrollOffset = 0)
         {

@@ -15,7 +15,6 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly OrderService _orders;
     private readonly InventoryService _inventory;
     private readonly SummaryService _summary = new();
-    private readonly DocumentService _documents = new();
 
     public MainViewModel(Employee? employee = null)
     {
@@ -33,7 +32,6 @@ public sealed partial class MainViewModel : ObservableObject
         AddWorkCommand = new RelayCommand(() => Run(AddWork));
         AddPartCommand = new RelayCommand(() => Run(AddPart));
         UsePartCommand = new RelayCommand(() => Run(UsePart));
-        PrintCommand = new RelayCommand(() => Run(() => Act(false, false)));
         RefreshCommand = new RelayCommand(() => Run(() => Refresh()));
         InitializeRelease();
         Refresh();
@@ -50,18 +48,56 @@ public sealed partial class MainViewModel : ObservableObject
     public RoleOption CurrentRole
     {
         get => _currentRole;
-        set { if (value is null || !IsPrototype) return; _currentRole = value; _access.CurrentRole = value.Role; Raise(); Raise(nameof(CanRecordDecision)); Raise(nameof(CanAdminister)); Raise(nameof(IsTechnician)); Run(() => Refresh()); StatusMessage = $"Роль: {value.Title}"; }
+        set
+        {
+            if (value is null || !IsPrototype) return;
+            _currentRole = value;
+            _access.CurrentRole = value.Role;
+            Raise();
+            Raise(nameof(CanRecordDecision));
+            Raise(nameof(CanAdminister));
+            Raise(nameof(IsTechnician));
+            Raise(nameof(CanOpenDocuments));
+            Raise(nameof(CanUseParts));
+            Run(() => Refresh());
+            StatusMessage = $"Роль: {value.Title}";
+        }
     }
 
     private ObservableCollection<RepairOrder> _orderItems = [];
     public ObservableCollection<RepairOrder> OrderItems { get => _orderItems; private set { _orderItems = value; Raise(); } }
     private ObservableCollection<SparePart> _partItems = [];
     public ObservableCollection<SparePart> PartItems { get => _partItems; private set { _partItems = value; Raise(); } }
+    private IReadOnlyList<SparePart> _orderPartItems = [];
+    public IReadOnlyList<SparePart> OrderPartItems
+    {
+        get => _orderPartItems;
+        private set { _orderPartItems = value; Raise(); }
+    }
+
+    private SparePart? _selectedOrderPart;
+    public SparePart? SelectedOrderPart
+    {
+        get => _selectedOrderPart;
+        set { _selectedOrderPart = value; Raise(); }
+    }
+
     private RepairOrder? _selectedOrder;
     public RepairOrder? SelectedOrder
     {
         get => _selectedOrder;
-        set { _selectedOrder = value; Raise(); Raise(nameof(CanRecordDecision)); DiagnosisInput = value?.Diagnosis ?? ""; WorkPlanInput = value?.WorkPlan ?? ""; Raise(nameof(PlanItems)); }
+        set
+        {
+            if (_selectedOrder?.Id != value?.Id) SelectedOrderPart = null;
+            _selectedOrder = value;
+            Raise();
+            Raise(nameof(CanRecordDecision));
+            Raise(nameof(CanOpenDocuments));
+            Raise(nameof(CanUseParts));
+            DiagnosisInput = value?.Diagnosis ?? "";
+            WorkPlanInput = value?.WorkPlan ?? "";
+            Raise(nameof(PlanItems));
+        }
     }
     private SparePart? _selectedPart;
     public SparePart? SelectedPart
@@ -82,6 +118,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool CanRecordDecision => SelectedOrder?.Status == OrderStatus.AwaitingApproval &&
         CurrentRole.Role is UserRole.Receptionist or UserRole.Administrator;
+
+    public bool CanUseParts => SelectedOrder?.Status == OrderStatus.InRepair &&
+        CurrentRole.Role is UserRole.Technician or UserRole.Administrator;
 
     private string _statusMessage = "Готово";
     public string StatusMessage { get => _statusMessage; private set { _statusMessage = value; Raise(); } }
@@ -116,7 +155,6 @@ public sealed partial class MainViewModel : ObservableObject
     public ICommand AddWorkCommand { get; }
     public ICommand AddPartCommand { get; }
     public ICommand UsePartCommand { get; }
-    public ICommand PrintCommand { get; }
     public ICommand RefreshCommand { get; }
 
     private void Run(Action operation)
@@ -129,10 +167,13 @@ public sealed partial class MainViewModel : ObservableObject
     {
         selectedId ??= SelectedOrder?.Id;
         var partId = SelectedPart?.Id;
+        var orderPartId = SelectedOrder?.Id == selectedId ? SelectedOrderPart?.Id : null;
         OrderItems = new ObservableCollection<RepairOrder>(_orders.GetOrders(OrderSearch, StatusFilter?.Status, AssignedOnly));
-        PartItems = new ObservableCollection<SparePart>(_inventory.GetParts(PartSearch));
+        OrderPartItems = _inventory.GetParts();
+        PartItems = new ObservableCollection<SparePart>(string.IsNullOrWhiteSpace(PartSearch) ? OrderPartItems : _inventory.GetParts(PartSearch));
         SelectedPart = PartItems.FirstOrDefault(x => x.Id == partId);
         SelectedOrder = OrderItems.FirstOrDefault(x => x.Id == selectedId);
+        SelectedOrderPart = CanUseParts ? OrderPartItems.FirstOrDefault(x => x.Id == orderPartId) : null;
         if (CanAdminister) SummaryText = _summary.GetSummary(SummaryFrom, SummaryThrough).ToString();
     }
 
@@ -152,7 +193,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void UsePart()
     {
         var id = OrderId();
-        var partId = SelectedPart?.Id ?? throw new InvalidOperationException("Выберите запчасть в списке.");
+        var partId = SelectedOrderPart?.Id ?? throw new InvalidOperationException("Выберите запчасть в карточке заказа.");
         _inventory.UsePart(id, partId, ParseInt(QuantityInput));
         Refresh(id);
     }

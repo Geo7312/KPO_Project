@@ -61,6 +61,7 @@
             <TextBlock Text="{Binding SelectedOrder.DecisionAt, StringFormat=Решение зафиксировано: {0:dd.MM.yyyy HH:mm}, TargetNullValue=''}"/>
             <TextBlock Text="{Binding SelectedOrder.IssuedAt, StringFormat=Выдано: {0:dd.MM.yyyy HH:mm}, TargetNullValue=''}"/>
             <TextBlock Text="{Binding SelectedOrder.Technician.Name, StringFormat=Мастер: {0}, TargetNullValue=''}"/>
+            <Button Content="Документы заказа…" Click="OpenDocuments_Click" IsEnabled="{Binding CanOpenDocuments}" HorizontalAlignment="Left"/>
             <WrapPanel x:Name="AssignmentControls"><ComboBox Width="180" ItemsSource="{Binding Technicians}" SelectedItem="{Binding SelectedTechnician}" DisplayMemberPath="Name"/><Button Content="Назначить мастера" Command="{Binding AssignCommand}"/></WrapPanel>
             <Separator Margin="0,8"/>
             <TextBlock Text="Диагностика" FontWeight="Bold"/><TextBox Text="{Binding DiagnosisInput, UpdateSourceTrigger=PropertyChanged}" Height="55" TextWrapping="Wrap" AcceptsReturn="True"/>
@@ -81,11 +82,48 @@
             <TextBlock Text="Выполненная работа" FontWeight="Bold"/><TextBox Text="{Binding WorkDescriptionInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Описание работы"/><TextBox Text="{Binding WorkPriceInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Цена"/><Button Content="Добавить работу" Command="{Binding AddWorkCommand}" HorizontalAlignment="Left"/>
             <DataGrid ItemsSource="{Binding SelectedOrder.Works}" SelectedItem="{Binding SelectedWork}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Height="95" Margin="3"><DataGrid.Columns><DataGridTextColumn Header="Работа" Binding="{Binding Description}" Width="2*" MinWidth="155"/><DataGridTextColumn Header="Цена" Binding="{Binding Price, StringFormat={}{0:N2}}" Width="70"/><DataGridTextColumn Header="Исполнитель" Binding="{Binding PerformedBy}" Width="125"/><DataGridTextColumn Header="Дата" Binding="{Binding PerformedAt, StringFormat=dd.MM.yyyy HH:mm}" Width="120"/></DataGrid.Columns></DataGrid>
             <Button Content="Исправить выбранную работу" Command="{Binding EditWorkCommand}" HorizontalAlignment="Left"/>
-            <TextBlock Text="Списать выбранную запчасть из вкладки «Запчасти»" TextWrapping="Wrap"/><StackPanel Orientation="Horizontal"><TextBox Width="70" Text="{Binding QuantityInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Количество"/><Button Content="Списать деталь" Command="{Binding UsePartCommand}"/></StackPanel>
-            <DataGrid ItemsSource="{Binding SelectedOrder.Parts}" SelectedItem="{Binding SelectedUsage}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Height="95" Margin="3"><DataGrid.Columns><DataGridTextColumn Header="Деталь" Binding="{Binding PartName}" Width="*"/><DataGridTextColumn Header="Кол-во" Binding="{Binding Quantity}" Width="65"/><DataGridTextColumn Header="Сумма" Binding="{Binding Sum, StringFormat={}{0:N2}}" Width="90"/></DataGrid.Columns></DataGrid>
+            <TextBlock Text="Списание запчастей" FontWeight="Bold" Margin="3,10,3,3"/>
+            <TextBlock Text="Мастер или администратор может списать запчасть, пока заказ в ремонте." TextWrapping="Wrap" Foreground="#526273"/>
+            <TextBlock Text="Каталог пуст. Администратор может добавить детали на вкладке «Запчасти»." TextWrapping="Wrap">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                  <Setter Property="Visibility" Value="Collapsed"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding OrderPartItems.Count}" Value="0">
+                      <Setter Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <StackPanel IsEnabled="{Binding CanUseParts}">
+              <TextBlock Text="Запчасть из каталога"/>
+              <ComboBox ItemsSource="{Binding OrderPartItems}" SelectedItem="{Binding SelectedOrderPart}"
+                        AutomationProperties.Name="Запчасть из каталога">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock TextWrapping="Wrap">
+                      <TextBlock.Text>
+                        <MultiBinding StringFormat="{}{0} ({1}) · остаток {2} шт. · {3:N2} ₽/шт.">
+                          <Binding Path="Name"/>
+                          <Binding Path="Article"/>
+                          <Binding Path="Stock"/>
+                          <Binding Path="Price"/>
+                        </MultiBinding>
+                      </TextBlock.Text>
+                    </TextBlock>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <WrapPanel>
+                <TextBlock Text="Количество" VerticalAlignment="Center"/>
+                <TextBox Width="70" Text="{Binding QuantityInput, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Количество"/>
+                <Button Content="Списать деталь" Command="{Binding UsePartCommand}"/>
+              </WrapPanel>
+            </StackPanel>
+            <DataGrid ItemsSource="{Binding SelectedOrder.Parts}" SelectedItem="{Binding SelectedUsage}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Height="95" Margin="3"><DataGrid.Columns><DataGridTextColumn Header="Деталь" Binding="{Binding PartName}" Width="*" MinWidth="155"/><DataGridTextColumn Header="Кол-во" Binding="{Binding Quantity}" Width="65"/><DataGridTextColumn Header="Сумма" Binding="{Binding Sum, StringFormat={}{0:N2}}" Width="90"/></DataGrid.Columns></DataGrid>
             <Button Content="Отменить выбранное списание" Command="{Binding CancelUsageCommand}" HorizontalAlignment="Left"/>
             <WrapPanel Margin="0,8,0,0"><Button Content="Готово к выдаче" Command="{Binding ReadyCommand}"/><Button Content="Выдать" Command="{Binding IssueCommand}"/></WrapPanel>
-            <WrapPanel><Button Content="Печать приёма" Command="{Binding PrintCommand}"/><Button Content="Сохранить акт приёма" Command="{Binding SaveReceiptCommand}"/><Button Content="Печать выдачи" Command="{Binding PrintIssueCommand}"/><Button Content="Сохранить акт выдачи" Command="{Binding SaveIssueCommand}"/></WrapPanel>
             <TextBlock Text="История статусов" FontWeight="Bold"/>
             <DataGrid ItemsSource="{Binding SelectedOrder.History}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Height="110">
               <DataGrid.Columns><DataGridTextColumn Header="Этап" Binding="{Binding StatusName}" Width="*"/><DataGridTextColumn Header="Дата" Binding="{Binding ChangedAt, StringFormat=dd.MM.yyyy HH:mm}" Width="125"/><DataGridTextColumn Header="Сотрудник" Binding="{Binding EmployeeName}" Width="*"/></DataGrid.Columns>
@@ -95,7 +133,7 @@
       </TabItem>
       <TabItem Header="Запчасти">
         <Grid Margin="18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <StackPanel><TextBlock Text="Каталог запчастей" FontSize="19" FontWeight="Bold"/><TextBlock Text="Добавление доступно администратору. Выберите деталь ниже, затем спишите её в карточке заказа." TextWrapping="Wrap"/>
+          <StackPanel><TextBlock Text="Каталог запчастей" FontSize="19" FontWeight="Bold"/><TextBlock Text="Администратор добавляет и редактирует детали здесь. Для списания выберите деталь в карточке заказа." TextWrapping="Wrap"/>
             <WrapPanel><TextBox Width="240" Text="{Binding PartNameInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Наименование"/><TextBox Width="150" Text="{Binding PartArticleInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Артикул"/><TextBox Width="90" Text="{Binding PartStockInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Остаток"/><TextBox Width="100" Text="{Binding PartPriceInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Цена"/><Button Content="Добавить деталь" Command="{Binding AddPartCommand}"/><Button Content="Изменить" Command="{Binding EditPartCommand}"/></WrapPanel>
             <WrapPanel><TextBlock Text="Название или артикул"/><TextBox Width="210" Text="{Binding PartSearch, UpdateSourceTrigger=PropertyChanged}"/><Button Content="Найти" Command="{Binding RefreshCommand}"/></WrapPanel>
           </StackPanel>
@@ -135,6 +173,24 @@
           <WrapPanel><TextBlock Text="С"/><DatePicker SelectedDate="{Binding SummaryFrom}"/><TextBlock Text="по"/><DatePicker SelectedDate="{Binding SummaryThrough}"/><Button Content="Показать" Command="{Binding RefreshCommand}"/></WrapPanel>
           <TextBlock Text="{Binding SummaryText}" FontSize="17" LineHeight="34"/>
         </StackPanel>
+      </TabItem>
+      <TabItem x:Name="CompanyTab" Header="Компания" Visibility="{Binding CanAdminister, Converter={StaticResource VisibleWhen}}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="18" HorizontalAlignment="Left" Width="490">
+            <TextBlock Text="Реквизиты для документов заказа" FontSize="19" FontWeight="Bold"/>
+            <Label Content="Наименование организации или ФИО ИП" Target="{Binding ElementName=CompanyName}"/>
+            <TextBox x:Name="CompanyName" Text="{Binding Company.Name, UpdateSourceTrigger=PropertyChanged}"/>
+            <Label Content="Адрес" Target="{Binding ElementName=CompanyAddress}"/>
+            <TextBox x:Name="CompanyAddress" Text="{Binding Company.Address, UpdateSourceTrigger=PropertyChanged}"/>
+            <Label Content="ИНН" Target="{Binding ElementName=CompanyTaxId}"/>
+            <TextBox x:Name="CompanyTaxId" Text="{Binding Company.TaxId, UpdateSourceTrigger=PropertyChanged}"/>
+            <Label Content="ОГРН или ОГРНИП" Target="{Binding ElementName=CompanyRegistration}"/>
+            <TextBox x:Name="CompanyRegistration" Text="{Binding Company.Registration, UpdateSourceTrigger=PropertyChanged}"/>
+            <Label Content="Телефон" Target="{Binding ElementName=CompanyPhone}"/>
+            <TextBox x:Name="CompanyPhone" Text="{Binding Company.Phone, UpdateSourceTrigger=PropertyChanged}"/>
+            <Button Content="Сохранить реквизиты" Command="{Binding SaveCompanyCommand}" HorizontalAlignment="Left"/>
+          </StackPanel>
+        </ScrollViewer>
       </TabItem>
     </TabControl>
   </DockPanel>

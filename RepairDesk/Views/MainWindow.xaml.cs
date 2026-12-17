@@ -17,6 +17,7 @@ public partial class MainWindow : Window
             CustomersTab.Visibility = Visibility.Collapsed;
             StaffTab.Visibility = Visibility.Collapsed;
             RatesTab.Visibility = Visibility.Collapsed;
+            CompanyTab.Visibility = Visibility.Collapsed;
             AssignmentControls.Visibility = Visibility.Collapsed;
         }
     }
@@ -26,4 +27,6 @@ public partial class MainWindow : Window
         ((MainViewModel)DataContext).AddEmployee(EmployeePassword.Password);
         EmployeePassword.Clear();
     }
+
+    private void OpenDocuments_Click(object sender, RoutedEventArgs e) => ((MainViewModel)DataContext).OpenDocuments(this);
 }
