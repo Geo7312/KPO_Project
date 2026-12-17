@@ -74,6 +74,42 @@ public sealed class ReleaseAcceptanceTests
     }
 
     [Test]
+    [Property("Jira", "KAN-5 KAN-6")]
+    public void ExistingDeviceFillsNewOrderAndUsesSavedRecord()
+    {
+        _catalog.SaveCustomer(null, "Анна", "123");
+        var client = _catalog.Customers().Single();
+        _catalog.SaveDevice(client.Id, null, "Ноутбук", "Model A", "SER-1");
+        _catalog.SaveDevice(client.Id, null, "ПК", "Model B", "SER-2");
+        _catalog.SaveRate(null, "Диагностика", 500);
+
+        var view = new MainViewModel
+        {
+            ProblemInput = "Не запускается",
+            AccessoriesInput = "Кабель",
+        };
+        view.RateForOrder = view.Rates.Single();
+        view.ExistingDevice = view.DevicesForOrder.Single(x => x.SerialNumber == "SER-1");
+        Assert.That((view.CustomerInput, view.PhoneInput, view.DeviceTypeInput, view.DeviceModelInput, view.SerialInput),
+            Is.EqualTo(("Анна", "123", "Ноутбук", "Model A", "SER-1")));
+        Assert.That(view.HasExistingDevice, Is.True);
+
+        view.ExistingDevice = view.DevicesForOrder.Single(x => x.SerialNumber == "SER-2");
+        Assert.That((view.DeviceTypeInput, view.DeviceModelInput, view.SerialInput), Is.EqualTo(("ПК", "Model B", "SER-2")));
+        view.CreateOrderCommand.Execute(null);
+        Assert.That(view.SelectedOrder?.DeviceId, Is.EqualTo(view.ExistingDevice!.Id));
+        Assert.That(view.SelectedOrder?.Estimate, Is.EqualTo(500));
+
+        view.ClearExistingDeviceCommand.Execute(null);
+        Assert.That(view.HasExistingDevice, Is.False);
+        Assert.That((view.CustomerInput, view.PhoneInput, view.DeviceTypeInput, view.DeviceModelInput, view.SerialInput),
+            Is.EqualTo(("", "", "", "", "")));
+        Assert.That((view.ProblemInput, view.AccessoriesInput, view.RateForOrder?.Name),
+            Is.EqualTo(("Не запускается", "Кабель", "Диагностика")));
+        Assert.That(_catalog.Customers().Single().Devices, Has.Count.EqualTo(2));
+    }
+
+    [Test]
     [Property("Jira", "KAN-8 KAN-9 KAN-10 KAN-12 KAN-18 KAN-23 KAN-24")]
     public void EstimateAndHistoryFollowOrderLifecycle()
     {

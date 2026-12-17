@@ -13,19 +13,20 @@
       <TabItem Header="Новый заказ">
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="18" MaxWidth="700" HorizontalAlignment="Left">
           <TextBlock Text="Оформление заказа" FontSize="19" FontWeight="Bold"/>
-          <TextBlock Text="Создаёт приёмщик или администратор. Клиент, тип устройства и неисправность обязательны." TextWrapping="Wrap" Foreground="#526273"/>
+          <TextBlock Text="Создаёт приёмщик или администратор. Выберите сохранённое устройство или введите данные вручную." TextWrapping="Wrap" Foreground="#526273"/>
           <StackPanel x:Name="ReleaseTabs">
             <TextBlock Text="Устройство из карточки клиента (по желанию)"/>
             <ComboBox ItemsSource="{Binding DevicesForOrder}" SelectedItem="{Binding ExistingDevice}" DisplayMemberPath="Title"/>
-            <Button Content="Ввести новое устройство" Click="ClearOrderSelections_Click" HorizontalAlignment="Left"/>
+            <Button Content="Ввести новое устройство" Command="{Binding ClearExistingDeviceCommand}" IsEnabled="{Binding HasExistingDevice}" HorizontalAlignment="Left"/>
+            <TextBlock Text="Данные выбранного устройства заполняются из карточки клиента." Visibility="{Binding HasExistingDevice, Converter={StaticResource VisibleWhen}}" TextWrapping="Wrap"/>
             <TextBlock Text="Начальная услуга по прайс-листу (по желанию)"/>
             <ComboBox ItemsSource="{Binding Rates}" SelectedItem="{Binding RateForOrder}" DisplayMemberPath="Name"/>
           </StackPanel>
-          <TextBlock Text="ФИО клиента"/><TextBox Text="{Binding CustomerInput, UpdateSourceTrigger=PropertyChanged}"/>
-          <TextBlock Text="Телефон"/><TextBox Text="{Binding PhoneInput, UpdateSourceTrigger=PropertyChanged}"/>
-          <TextBlock Text="Тип устройства"/><TextBox Text="{Binding DeviceTypeInput, UpdateSourceTrigger=PropertyChanged}"/>
-          <TextBlock Text="Модель"/><TextBox Text="{Binding DeviceModelInput, UpdateSourceTrigger=PropertyChanged}"/>
-          <TextBlock Text="Серийный номер"/><TextBox Text="{Binding SerialInput, UpdateSourceTrigger=PropertyChanged}"/>
+          <TextBlock Text="ФИО клиента"/><TextBox IsReadOnly="{Binding HasExistingDevice}" Text="{Binding CustomerInput, UpdateSourceTrigger=PropertyChanged}"/>
+          <TextBlock Text="Телефон"/><TextBox IsReadOnly="{Binding HasExistingDevice}" Text="{Binding PhoneInput, UpdateSourceTrigger=PropertyChanged}"/>
+          <TextBlock Text="Тип устройства"/><TextBox IsReadOnly="{Binding HasExistingDevice}" Text="{Binding DeviceTypeInput, UpdateSourceTrigger=PropertyChanged}"/>
+          <TextBlock Text="Модель"/><TextBox IsReadOnly="{Binding HasExistingDevice}" Text="{Binding DeviceModelInput, UpdateSourceTrigger=PropertyChanged}"/>
+          <TextBlock Text="Серийный номер"/><TextBox IsReadOnly="{Binding HasExistingDevice}" Text="{Binding SerialInput, UpdateSourceTrigger=PropertyChanged}"/>
           <TextBlock Text="Комплектность"/><TextBox Text="{Binding AccessoriesInput, UpdateSourceTrigger=PropertyChanged}"/>
           <TextBlock Text="Неисправность со слов клиента"/><TextBox Text="{Binding ProblemInput, UpdateSourceTrigger=PropertyChanged}" Height="65" TextWrapping="Wrap" AcceptsReturn="True"/>
           <Button Content="Создать заказ" Command="{Binding CreateOrderCommand}" HorizontalAlignment="Left" Margin="3,12,3,3" Background="#DDEAF7"/>

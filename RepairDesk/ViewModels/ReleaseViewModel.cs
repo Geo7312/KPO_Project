@@ -7,7 +7,10 @@ using RepairDesk.Services;
 namespace RepairDesk.ViewModels;
 
 public sealed record StatusOption(OrderStatus? Status, string Title);
-public sealed record DeviceOption(int Id, string Title);
+public sealed record DeviceOption(int Id, string CustomerName, string Phone, string Type, string Model, string SerialNumber)
+{
+    public string Title => $"{CustomerName} — {Type} {Model} ({SerialNumber})";
+}
 
 public sealed partial class MainViewModel
 {
@@ -28,7 +31,31 @@ public sealed partial class MainViewModel
     public IReadOnlyList<Customer> Customers { get; private set; } = [];
     public IReadOnlyList<Device> CustomerDevices => SelectedCustomer?.Devices ?? [];
     public IReadOnlyList<DeviceOption> DevicesForOrder { get; private set; } = [];
-    public DeviceOption? ExistingDevice { get; set; }
+    private DeviceOption? _existingDevice;
+    public DeviceOption? ExistingDevice
+    {
+        get => _existingDevice;
+        set
+        {
+            if (ReferenceEquals(_existingDevice, value)) return;
+            _existingDevice = value;
+            CustomerInput = value?.CustomerName ?? "";
+            PhoneInput = value?.Phone ?? "";
+            DeviceTypeInput = value?.Type ?? "";
+            DeviceModelInput = value?.Model ?? "";
+            SerialInput = value?.SerialNumber ?? "";
+            Raise();
+            Raise(nameof(HasExistingDevice));
+            Raise(nameof(CustomerInput));
+            Raise(nameof(PhoneInput));
+            Raise(nameof(DeviceTypeInput));
+            Raise(nameof(DeviceModelInput));
+            Raise(nameof(SerialInput));
+        }
+    }
+
+    public bool HasExistingDevice => ExistingDevice is not null;
+    public ICommand ClearExistingDeviceCommand { get; private set; } = null!;
     public string ClientName { get; set; } = "";
     public string ClientPhone { get; set; } = "";
     public string ClientDeviceType { get; set; } = "";
@@ -121,6 +148,7 @@ public sealed partial class MainViewModel
         EditCustomerCommand = Bind(() => StoreCustomer(Need(SelectedCustomer).Id));
         AddDeviceCommand = Bind(() => StoreDevice(null));
         EditDeviceCommand = Bind(() => StoreDevice(Need(SelectedDevice).Id));
+        ClearExistingDeviceCommand = new RelayCommand(() => ExistingDevice = null);
         AddRateCommand = Bind(() => StoreRate(null));
         EditRateCommand = Bind(() => StoreRate(Need(SelectedRate).Id));
         AssignCommand = Bind(() => ChangeOrder(id => _orders.Assign(id, Need(SelectedTechnician).Id)));
@@ -159,12 +187,14 @@ public sealed partial class MainViewModel
     private void RefreshCustomers()
     {
         var id = SelectedCustomer?.Id;
+        var existingDeviceId = ExistingDevice?.Id;
         Customers = _catalog.Customers(CustomerSearch);
         Raise(nameof(Customers));
         SelectedCustomer = Customers.FirstOrDefault(x => x.Id == id);
         DevicesForOrder = _catalog.Customers()
-            .SelectMany(c => c.Devices.Select(d => new DeviceOption(d.Id, $"{c.FullName} — {d.Type} {d.Model} ({d.SerialNumber})"))).ToList();
+            .SelectMany(c => c.Devices.Select(d => new DeviceOption(d.Id, c.FullName, c.Phone, d.Type, d.Model, d.SerialNumber))).ToList();
         Raise(nameof(DevicesForOrder));
+        ExistingDevice = DevicesForOrder.FirstOrDefault(d => d.Id == existingDeviceId);
     }
 
     private void Act(bool issue, bool save)

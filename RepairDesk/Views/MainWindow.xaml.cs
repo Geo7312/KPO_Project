@@ -1,6 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
-using System.Linq;
 using RepairDesk.ViewModels;
 using RepairDesk.Domain;
 
@@ -27,11 +25,5 @@ public partial class MainWindow : Window
     {
         ((MainViewModel)DataContext).AddEmployee(EmployeePassword.Password);
         EmployeePassword.Clear();
-    }
-
-    private void ClearOrderSelections_Click(object sender, RoutedEventArgs e)
-    {
-        var panel = (StackPanel)((FrameworkElement)sender).Parent;
-        foreach (var selection in panel.Children.OfType<ComboBox>()) selection.SelectedIndex = -1;
     }
 }
