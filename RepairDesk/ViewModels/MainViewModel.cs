@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
-using Microsoft.EntityFrameworkCore;
 using RepairDesk.Data;
 using RepairDesk.Domain;
 using RepairDesk.Services;
@@ -10,17 +9,19 @@ namespace RepairDesk.ViewModels;
 
 public sealed record RoleOption(UserRole Role, string Title);
 
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
-    private readonly AccessService _access = new();
+    private readonly AccessService _access;
     private readonly OrderService _orders;
     private readonly InventoryService _inventory;
     private readonly SummaryService _summary = new();
     private readonly DocumentService _documents = new();
 
-    public MainViewModel()
+    public MainViewModel(Employee? employee = null)
     {
-        using (var db = new RepairDbContext()) db.Database.EnsureCreated();
+        using (var db = new RepairDbContext()) db.Initialize();
+        _access = employee is null ? new AccessService() : new AccessService(employee);
+        _currentRole = Roles.Single(x => x.Role == _access.CurrentRole);
         _orders = new OrderService(_access);
         _inventory = new InventoryService(_access);
         CreateOrderCommand = new RelayCommand(() => Run(CreateOrder));
@@ -32,8 +33,9 @@ public sealed class MainViewModel : ObservableObject
         AddWorkCommand = new RelayCommand(() => Run(AddWork));
         AddPartCommand = new RelayCommand(() => Run(AddPart));
         UsePartCommand = new RelayCommand(() => Run(UsePart));
-        PrintCommand = new RelayCommand(() => Run(Print));
+        PrintCommand = new RelayCommand(() => Run(() => Act(false, false)));
         RefreshCommand = new RelayCommand(() => Run(() => Refresh()));
+        InitializeRelease();
         Refresh();
     }
 
@@ -48,7 +50,7 @@ public sealed class MainViewModel : ObservableObject
     public RoleOption CurrentRole
     {
         get => _currentRole;
-        set { if (value is null) return; _currentRole = value; _access.CurrentRole = value.Role; Raise(); Raise(nameof(CanRecordDecision)); StatusMessage = $"Роль: {value.Title}"; }
+        set { if (value is null || !IsPrototype) return; _currentRole = value; _access.CurrentRole = value.Role; Raise(); Raise(nameof(CanRecordDecision)); Raise(nameof(CanAdminister)); Raise(nameof(IsTechnician)); Run(() => Refresh()); StatusMessage = $"Роль: {value.Title}"; }
     }
 
     private ObservableCollection<RepairOrder> _orderItems = [];
@@ -59,10 +61,24 @@ public sealed class MainViewModel : ObservableObject
     public RepairOrder? SelectedOrder
     {
         get => _selectedOrder;
-        set { _selectedOrder = value; Raise(); Raise(nameof(CanRecordDecision)); DiagnosisInput = value?.Diagnosis ?? ""; WorkPlanInput = value?.WorkPlan ?? ""; }
+        set { _selectedOrder = value; Raise(); Raise(nameof(CanRecordDecision)); DiagnosisInput = value?.Diagnosis ?? ""; WorkPlanInput = value?.WorkPlan ?? ""; Raise(nameof(PlanItems)); }
     }
     private SparePart? _selectedPart;
-    public SparePart? SelectedPart { get => _selectedPart; set { _selectedPart = value; Raise(); } }
+    public SparePart? SelectedPart
+    {
+        get => _selectedPart;
+        set
+        {
+            _selectedPart = value;
+            Raise();
+            if (value is null) return;
+            PartNameInput = value.Name;
+            PartArticleInput = value.Article;
+            PartStockInput = value.Stock.ToString();
+            PartPriceInput = value.Price.ToString();
+            Raise(nameof(PartNameInput)); Raise(nameof(PartArticleInput)); Raise(nameof(PartStockInput)); Raise(nameof(PartPriceInput));
+        }
+    }
 
     public bool CanRecordDecision => SelectedOrder?.Status == OrderStatus.AwaitingApproval &&
         CurrentRole.Role is UserRole.Receptionist or UserRole.Administrator;
@@ -112,15 +128,19 @@ public sealed class MainViewModel : ObservableObject
     private void Refresh(int? selectedId = null)
     {
         selectedId ??= SelectedOrder?.Id;
-        OrderItems = new ObservableCollection<RepairOrder>(_orders.GetOrders());
-        PartItems = new ObservableCollection<SparePart>(_inventory.GetParts());
+        var partId = SelectedPart?.Id;
+        OrderItems = new ObservableCollection<RepairOrder>(_orders.GetOrders(OrderSearch, StatusFilter?.Status, AssignedOnly));
+        PartItems = new ObservableCollection<SparePart>(_inventory.GetParts(PartSearch));
+        SelectedPart = PartItems.FirstOrDefault(x => x.Id == partId);
         SelectedOrder = OrderItems.FirstOrDefault(x => x.Id == selectedId);
-        SummaryText = _summary.GetSummary();
+        if (CanAdminister) SummaryText = _summary.GetSummary(SummaryFrom, SummaryThrough).ToString();
     }
 
     private void CreateOrder()
     {
-        var order = _orders.Create(CustomerInput, PhoneInput, DeviceTypeInput, DeviceModelInput, SerialInput, ProblemInput);
+        var order = _orders.Create(CustomerInput, PhoneInput, DeviceTypeInput, DeviceModelInput, SerialInput, ProblemInput,
+            AccessoriesInput, ExistingDevice?.Id, RateForOrder?.Id);
+        RefreshCustomers();
         Refresh(order.Id);
     }
 
@@ -136,7 +156,6 @@ public sealed class MainViewModel : ObservableObject
         _inventory.UsePart(id, partId, ParseInt(QuantityInput));
         Refresh(id);
     }
-    private void Print() => _documents.Print(SelectedOrder ?? throw new InvalidOperationException("Выберите заказ в списке."));
 
     private static int ParseInt(string input) => int.TryParse(input, out var value) ? value : throw new ArgumentException("Введите целое число.");
     private static decimal ParseMoney(string input) => decimal.TryParse(input, NumberStyles.Number, CultureInfo.CurrentCulture, out var value)
