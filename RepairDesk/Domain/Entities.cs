@@ -31,9 +31,17 @@ public sealed class RepairOrder
     public string Problem { get; set; } = "";
     public string Diagnosis { get; set; } = "";
     public string WorkPlan { get; set; } = "";
+    public string Accessories { get; set; } = "";
+    public decimal Estimate { get; set; }
+    public DateTime? DiagnosedAt { get; set; }
+    public DateTime? DecisionAt { get; set; }
+    public DateTime? IssuedAt { get; set; }
+    public int? TechnicianId { get; set; }
+    public Employee? Technician { get; set; }
     public bool? IsApproved { get; set; }
     public List<RepairWork> Works { get; set; } = [];
     public List<PartUsage> Parts { get; set; } = [];
+    public List<OrderTransition> History { get; set; } = [];
     public decimal Total => Works.Sum(x => x.Price) + Parts.Sum(x => x.Quantity * x.UnitPrice);
     public string Number => $"Р-{Id:00000}";
     public string StatusName => Status switch
@@ -58,6 +66,43 @@ public sealed class RepairWork
     public RepairOrder RepairOrder { get; set; } = null!;
     public string Description { get; set; } = "";
     public decimal Price { get; set; }
+    public DateTime? PerformedAt { get; set; }
+    public string PerformedBy { get; set; } = "";
+}
+
+public sealed class OrderTransition
+{
+    public int Id { get; set; }
+    public int RepairOrderId { get; set; }
+    public OrderStatus? From { get; set; }
+    public OrderStatus To { get; set; }
+    public DateTime ChangedAt { get; set; }
+    public string EmployeeName { get; set; } = "";
+    public string StatusName => new RepairOrder { Status = To }.StatusName;
+}
+
+public sealed class PlannedWork
+{
+    public int Id { get; set; }
+    public int RepairOrderId { get; set; }
+    public string Description { get; set; } = "";
+    public decimal Price { get; set; }
+}
+
+public sealed class ServiceRate
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public decimal Price { get; set; }
+}
+
+public sealed class Employee
+{
+    public int Id { get; set; }
+    public string Login { get; set; } = "";
+    public string Name { get; set; } = "";
+    public UserRole Role { get; set; }
+    public string PasswordHash { get; set; } = "";
 }
 
 public sealed class SparePart

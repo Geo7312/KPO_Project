@@ -23,6 +23,7 @@ $commitCount = [int](git rev-list --count HEAD)
 $metrics = [ordered]@{
     stage = $Stage
     commit = (git rev-parse HEAD).Trim()
+    workingTreeDirty = [bool](git status --porcelain)
     measuredAtUtc = (Get-Date).ToUniversalTime().ToString('o')
     testsTotal = [int]$counters.total
     testsPassed = [int]$counters.passed
